@@ -1,0 +1,38 @@
+# Disposable Grafana 13.0.1 for the end-to-end suite. Everything here is throwaway: an ephemeral
+# named volume (removed by `docker compose down -v`), test-only credentials, and a loopback-only
+# high port. NEVER point these tests at a real instance — the suite writes (it creates then
+# deletes a folder, a dashboard, an annotation and a contact point).
+#
+# The image tag matches the one grafana-api pinned its spec to, so the wrapper is exercised
+# against the very build the transport was generated from.
+#
+# Grafana ships with an embedded SQLite store, so there is no companion database service.
+#
+# No compose healthcheck on purpose: readiness is polled from the host against /api/health by
+# spec/e2e/support/instance.rb, which needs the answer anyway.
+#
+# Port 7008: distinct from the grafana-api stack (7007), the openobserve ones (7005, 7006) and
+# the dolibarr ones (7002, 7003) so they can all run locally at once.
+name: grafana-client-e2e
+
+services:
+  grafana:
+    image: grafana/grafana:13.0.1-security-01
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: Complexpass#123
+      # Nothing here reaches out: no plugin fetch, no update check, no usage reporting.
+      GF_ANALYTICS_REPORTING_ENABLED: 'false'
+      GF_ANALYTICS_CHECK_FOR_UPDATES: 'false'
+    ports:
+      - '127.0.0.1:7008:3000'
+    volumes:
+      - data:/var/lib/grafana
+    networks:
+      - e2e
+
+volumes:
+  data:
+
+networks:
+  e2e:
