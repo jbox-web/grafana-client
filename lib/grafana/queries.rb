@@ -32,9 +32,21 @@ module Grafana
 
       start_time, end_time = bounds(from: from, to: to, last: last, now: now)
 
+      # Deliberately not `ds_api.query`: that call deserialises into the generated
+      # `QueryDataResponse`, whose `DataResponse` keys its frames under `Frames` and its error
+      # under `Error` — the exported Go names the OpenAPI document carries, while Grafana
+      # answers with `frames` and `error`. Every frame is dropped on the way in, and what comes
+      # back is an empty result that no error explains: `errors?` is false, `error_for` is nil
+      # and `frames_for` is empty, so a perfectly valid query looks exactly like one that
+      # matched nothing. Asking for the raw payload keeps the data, and `QueryResult` reads the
+      # envelope itself. Fixing the generated model instead would not hold: it is regenerated
+      # from a document that will keep declaring the capitalised names.
       payload = call do
-        ds_api.query(
-          metric_request: Grafana::Api::Models::MetricRequest.new(
+        connection.call(
+          :POST, '/ds/query',
+          type: nil,
+          auth: %w[api_key basic],
+          body: Grafana::Api::Models::MetricRequest.new(
             from: start_time, to: end_time, queries: stamp(queries, datasource_uid)
           )
         ).data
@@ -66,10 +78,6 @@ module Grafana
         entry['datasource'] ||= { 'uid' => datasource_uid }
         entry
       end
-    end
-
-    def ds_api
-      sub(Grafana::Api::Ds)
     end
 
     public :run
